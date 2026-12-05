@@ -11,6 +11,8 @@
   .katex { font-size: var(--ms-math) !important; }
   .katex .mfrac { font-size: 1.22em; }                          /* SIZE: extra boost for fractions only */
   .katex-display > .katex { font-size: calc(var(--ms-math) * 1.1) !important; }
+  /* бали за завдання: фіолетова плашка замість синьої */
+  .pill.blue { background: #eee8ff !important; color: #5941b0 !important; }
   .katex-display { margin: .6em 0; overflow-x: auto; overflow-y: hidden; }
   /* space for taller lines so fractions do not touch neighbouring lines */
   .hw-tex, .hw-sol-text, .hw-sol-q, .hw-options, [data-q] p, [data-q] .opt, .opt, .notice, .ms34-ans, .small {
