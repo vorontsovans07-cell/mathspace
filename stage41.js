@@ -1,143 +1,400 @@
-/* MathSpace Stage 41 — New Year garlands around the MathSpace logo and around every lesson / test title.
-   Works with the winter theme from stage40.js (shown while the theme is on, hidden when it is off). No SQL.
-   Load LAST (after stage40.js). */
+/* MathSpace Stage 41 — новорічна гірлянда, що обвиває логотип і назви уроків/тестів.
+   Підлаштовано під реальну розмітку MathSpace:
+   - логотип: .side .brand та .auth-card .logo;
+   - учень: #/t/lessons/{lessonId};
+   - викладач: #/t/lessons/{studentId}/{lessonId};
+   - список уроків: посилання на відповідні маршрути.
+   Гірлянда показується лише коли активна зимова тема Stage 40 (html.ms40).
+   Підключати ОСТАННІМ, після stage40.js та інших stage-файлів. SQL не потрібен. */
+
 (function () {
   'use strict';
-  if (window.__ms41) return;
-  window.__ms41 = true;
 
-  const COL = ['#ff4d5e', '#ffd23f', '#3ddc84', '#4aa8ff'];
-  const NS = 'http://www.w3.org/2000/svg';
+  if (window.__ms41WrappedGarland) return;
+  window.__ms41WrappedGarland = true;
 
-  const css = document.createElement('style');
-  css.id = 'ms41-style';
-  css.textContent = `
-  @keyframes ms41-tw{0%,100%{opacity:1}50%{opacity:.45}}
-  html.ms40 .pill.green{color:#208a58}
-  html.ms40 .pill.amber{color:#a8780c}
-  html:not(.ms40) .ms41-w{display:none}
-  .ms41-w{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:2}
-  .ms41-w svg{position:absolute;left:0;top:0;overflow:visible}
-  html.ms40 .ms41-t,html.ms40 .ms41-h,html.ms40 .brand,html.ms40 .logo{isolation:isolate}
-  .ms41-w .g0{animation:ms41-tw 2.2s ease-in-out infinite}
-  .ms41-w .g1{animation:ms41-tw 2.2s ease-in-out -.55s infinite}
-  .ms41-w .g2{animation:ms41-tw 2.2s ease-in-out -1.1s infinite}
-  .ms41-w .g3{animation:ms41-tw 2.2s ease-in-out -1.65s infinite}
-  html.ms40 .brand::after,html.ms40 .logo::after{content:none!important}
-  html.ms40 .brand,html.ms40 .logo{position:relative}
-  html.ms40 .side .brand{padding:12px 16px;margin:10px 10px 8px}
-  html.ms40 .logo{padding:12px 16px}
-  html.ms40 .ms41-h{position:relative;display:inline-block;padding:9px 14px}
-  html.ms40 .ms41-t{position:relative;display:inline-block;padding:7px 12px}
-  @media (prefers-reduced-motion:reduce){.ms41-w .g0,.ms41-w .g1,.ms41-w .g2,.ms41-w .g3{animation:none}}
-  @media print{.ms41-w{display:none}}`;
-  document.head.appendChild(css);
+  const STYLE_ID = 'ms41-garland-style';
+  const COLORS = ['#f27b89', '#f4c96e', '#72c9a5', '#8eacf4', '#b29af2'];
+  const WIRE = '#315c4b';
 
-  const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
-
-  function layer(box, cls, W, H, z) {
-    let l = box.querySelector('.' + cls);
-    if (!l) { l = document.createElementNS(NS, 'svg'); l.setAttribute('class', cls); box.appendChild(l); }
-    l.style.zIndex = z; l.setAttribute('width', W); l.setAttribute('height', H);
-    l.textContent = '';
-    return l;
-  }
-
-  /* спіральна гірлянда: дріт обвиває текст, як по гвинту — то перед літерами, то за ними */
-  function wrap(target) {
-    let box = target.querySelector(':scope > .ms41-w');
-    if (!box) { box = document.createElement('span'); box.className = 'ms41-w'; target.appendChild(box); }
-    const W = target.offsetWidth, H = target.offsetHeight;
-    if (!W || !H) return;
-    if (box.dataset.sz === W + 'x' + H) return;
-    box.dataset.sz = W + 'x' + H;
-    const back = layer(box, 'ms41-back', W, H, -1), front = layer(box, 'ms41-front', W, H, 2);
-    const P = 38, B = 0, A = H / 2 - 1, cy = H / 2, x0 = -4, x1 = W + 4;
-    const T = 2 * Math.PI * (x1 - x0) / P;
-    const X = t => x0 + P * t / (2 * Math.PI);   // петлі, що йдуть вздовж тексту
-    const Y = t => cy + A * Math.sin(t);
-    const isF = t => Math.cos(t) > 0;                                   // спереду / ззаду
-    let runs = [], cur = null;
-    for (let t = 0; t <= T; t += 0.08) {
-      const f = isF(t), px = X(t), py = Y(t);
-      if (!cur || cur.f !== f) {
-        const prev = cur; cur = { f: f, d: '' };
-        if (prev) cur.d = prev.last;
-        runs.push(cur);
+  if (!document.getElementById(STYLE_ID)) {
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = `
+      .ms41-garland-wrap {
+        position:relative;
+        display:inline-block;
+        max-width:100%;
+        vertical-align:baseline;
+        isolation:isolate;
       }
-      const pt = (cur.d ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1);
-      cur.d += pt; cur.last = 'M' + px.toFixed(1) + ' ' + py.toFixed(1);
-    }
-    runs.forEach(r => {
-      (r.f ? front : back).appendChild(el('path', { d: r.d, fill: 'none', 'stroke-linecap': 'round',
-        stroke: r.f ? '#2f6b52' : '#7fa896', 'stroke-width': r.f ? 1 : .9 }));
-    });
-    // лампочки по дроту, висять донизу; ззаду тьмяніші
-    let k = 0;
-    for (let t = -Math.PI / 2; t <= T; t += Math.PI, k++) {
-      const px = X(t), py = Y(t);
-      if (px < x0 || px > x1) continue;
-      const c = COL[k % 4], fr = isF(t);
-      const b = el('g', { class: 'g' + (k % 4), transform: `translate(${px.toFixed(1)},${py.toFixed(1)}) rotate(${Math.sin(t) > 0 ? 0 : 180}) scale(.85)` });
-      b.appendChild(el('circle', { cx: 0, cy: 5, r: 6.5, fill: c, opacity: .3 }));
-      b.appendChild(el('rect', { x: -1.5, y: -1, width: 3, height: 3, rx: .8, fill: '#3f7a5e' }));
-      b.appendChild(el('ellipse', { cx: 0, cy: 5, rx: 2.8, ry: 3.6, fill: c }));
-      b.appendChild(el('ellipse', { cx: -.9, cy: 4, rx: .8, ry: 1.2, fill: '#fff', opacity: .75 }));
-      front.appendChild(b);
-    }
+      .ms41-garland-wrap.ms41-brand-wrap {
+        display:inline-flex;
+        align-items:center;
+        vertical-align:middle;
+        white-space:nowrap;
+      }
+      .ms41-garland-copy {
+        position:relative;
+        z-index:1;
+        display:inline-block;
+        max-width:100%;
+      }
+      .ms41-brand-wrap .ms41-garland-copy {
+        display:inline-flex;
+        align-items:center;
+        gap:8px;
+        white-space:nowrap;
+      }
+      .ms41-garland-svg {
+        position:absolute;
+        overflow:visible;
+        pointer-events:none;
+        display:block;
+      }
+      .ms41-garland-back { z-index:0; }
+      .ms41-garland-front { z-index:2; }
+      .ms41-garland-bulb {
+        transform-box:fill-box;
+        transform-origin:center;
+        animation:ms41-soft-twinkle 3.2s ease-in-out infinite;
+      }
+      @keyframes ms41-soft-twinkle {
+        0%,100% { opacity:1; }
+        45% { opacity:.72; }
+        58% { opacity:.96; }
+      }
+      @media (prefers-reduced-motion:reduce) {
+        .ms41-garland-bulb { animation:none; }
+      }
+      @media print {
+        .ms41-garland-wrap { display:contents; }
+        .ms41-garland-svg { display:none !important; }
+      }
+    `;
+    document.head.appendChild(style);
   }
 
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(es => es.forEach(e => wrap(e.target))) : null;
-  function dress(target) { wrap(target); if (ro && !target.dataset.ms41ro) { target.dataset.ms41ro = '1'; ro.observe(target); } }
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const resizeItems = new WeakMap();
+  const copyItems = new WeakMap();
+  let resizeObserver = null;
+  let appObserver = null;
+  let themeObserver = null;
+  let timer = 0;
 
-  /* ---------- які елементи вважати назвою уроку або тесту ---------- */
-  const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-  const RE_STAFF_LESSON = new RegExp('#/t/lessons/' + ID + '/' + ID + '$', 'i');   // викладач: урок учня
-  const RE_ONE_ID_LESSON = new RegExp('#/t/lessons/' + ID + '$', 'i');             // учень: урок
-  const RE_LIB = new RegExp('#/t/library/' + ID + '$', 'i');                       // бібліотека тестів
-  const GENERIC = /^(матеріали|тест|домашнє завдання|спроби учня|що хочете створити\??|час на тест|завдання тесту|нова вправа|вправи|моя бібліотека уроків|мої тести|бібліотека тестів)/i;
+  function svgNode(className) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.classList.add('ms41-garland-svg', className);
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    return svg;
+  }
 
-  const mark = (e, block) => {
-    if (!e || e.dataset.ms41) return;
-    e.dataset.ms41 = '1';
-    e.classList.add(block ? 'ms41-h' : 'ms41-t');
-    dress(e);
-  };
+  function addPath(svg, d, width, color, opacity) {
+    if (!d) return;
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', String(width));
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    path.setAttribute('opacity', String(opacity));
+    path.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.appendChild(path);
+  }
+
+  function addBulb(svg, x, y, color, hangDown, index) {
+    const group = document.createElementNS(SVG_NS, 'g');
+    group.classList.add('ms41-garland-bulb');
+    group.style.animationDelay = `${(index % 5) * -0.42}s`;
+    group.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+
+    const direction = hangDown ? 1 : -1;
+    const halo = document.createElementNS(SVG_NS, 'circle');
+    halo.setAttribute('cx', '0');
+    halo.setAttribute('cy', String(direction * 3.8));
+    halo.setAttribute('r', '5.8');
+    halo.setAttribute('fill', color);
+    halo.setAttribute('opacity', '.2');
+    group.appendChild(halo);
+
+    const socket = document.createElementNS(SVG_NS, 'rect');
+    socket.setAttribute('x', '-1.15');
+    socket.setAttribute('y', '-1.8');
+    socket.setAttribute('width', '2.3');
+    socket.setAttribute('height', '2.5');
+    socket.setAttribute('rx', '.55');
+    socket.setAttribute('fill', WIRE);
+    group.appendChild(socket);
+
+    const bulb = document.createElementNS(SVG_NS, 'ellipse');
+    bulb.setAttribute('cx', '0');
+    bulb.setAttribute('cy', String(direction * 4.4));
+    bulb.setAttribute('rx', '2.75');
+    bulb.setAttribute('ry', '3.45');
+    bulb.setAttribute('fill', color);
+    bulb.setAttribute('stroke', '#fff');
+    bulb.setAttribute('stroke-width', '.55');
+    group.appendChild(bulb);
+
+    const shine = document.createElementNS(SVG_NS, 'ellipse');
+    shine.setAttribute('cx', '-.8');
+    shine.setAttribute('cy', String(direction * 3.25));
+    shine.setAttribute('rx', '.7');
+    shine.setAttribute('ry', '1.15');
+    shine.setAttribute('fill', '#fff');
+    shine.setAttribute('opacity', '.82');
+    group.appendChild(shine);
+
+    svg.appendChild(group);
+  }
+
+  function drawGarland(item) {
+    const rect = item.copy.getBoundingClientRect();
+    const width = Math.max(24, rect.width);
+    const height = Math.max(16, rect.height);
+    const padX = 10;
+    const padY = 9;
+    const svgWidth = Math.ceil(width + padX * 2);
+    const svgHeight = Math.ceil(height + padY * 2);
+
+    const loops = Math.max(1, Math.min(5, Math.round(width / 72)));
+    const segment = width / loops;
+    const midY = padY + height * .53;
+    const startX = 2;
+    let backPath = `M ${startX} ${midY.toFixed(1)}`;
+    const frontParts = [];
+    const bulbs = [];
+
+    for (let i = 0; i < loops; i++) {
+      const x0 = padX + i * segment;
+      const x1 = padX + (i + 1) * segment;
+      const topX = x0 + segment * .37;
+      const bottomX = x0 + segment * .79;
+      const topY = padY - 1;
+      const bottomY = padY + height + 1;
+
+      backPath +=
+        ` C ${(x0 + segment * .08).toFixed(1)} ${(padY - 7).toFixed(1)}` +
+        ` ${(x0 + segment * .22).toFixed(1)} ${(padY - 7).toFixed(1)}` +
+        ` ${topX.toFixed(1)} ${topY.toFixed(1)}` +
+        ` C ${(x0 + segment * .52).toFixed(1)} ${(padY + height * .24).toFixed(1)}` +
+        ` ${(x0 + segment * .57).toFixed(1)} ${(bottomY + 7).toFixed(1)}` +
+        ` ${bottomX.toFixed(1)} ${bottomY.toFixed(1)}` +
+        ` C ${(x0 + segment * .94).toFixed(1)} ${(bottomY + 5).toFixed(1)}` +
+        ` ${(x1 - segment * .08).toFixed(1)} ${(midY + 4).toFixed(1)}` +
+        ` ${(x1 + (i === loops - 1 ? 8 : 0)).toFixed(1)} ${midY.toFixed(1)}`;
+
+      frontParts.push(
+        `M ${topX.toFixed(1)} ${topY.toFixed(1)}` +
+        ` C ${(x0 + segment * .52).toFixed(1)} ${(padY + height * .24).toFixed(1)}` +
+        ` ${(x0 + segment * .57).toFixed(1)} ${(bottomY + 7).toFixed(1)}` +
+        ` ${bottomX.toFixed(1)} ${bottomY.toFixed(1)}`
+      );
+
+      bulbs.push({ x: topX, y: topY, down: true });
+      bulbs.push({ x: bottomX, y: bottomY, down: false });
+    }
+
+    item.back.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+    item.front.setAttribute('viewBox', `0 0 ${svgWidth} ${svgHeight}`);
+
+    [item.back, item.front].forEach(svg => {
+      svg.setAttribute('width', String(svgWidth));
+      svg.setAttribute('height', String(svgHeight));
+      svg.style.width = `${svgWidth}px`;
+      svg.style.height = `${svgHeight}px`;
+      svg.style.left = `${-padX}px`;
+      svg.style.top = `${-padY}px`;
+    });
+
+    item.back.replaceChildren();
+    item.front.replaceChildren();
+
+    addPath(item.back, backPath, 3.1, '#fff', .78);
+    addPath(item.back, backPath, 1.35, WIRE, .96);
+
+    const frontPath = frontParts.join(' ');
+    addPath(item.front, frontPath, 3.2, '#fff', .82);
+    addPath(item.front, frontPath, 1.45, WIRE, 1);
+
+    bulbs.forEach((b, i) => {
+      addBulb(item.front, b.x, b.y, COLORS[i % COLORS.length], b.down, i);
+    });
+  }
+
+  function wrapElement(el, kind) {
+    if (!el || el.dataset.ms41Garland === '1') return;
+
+    const wrap = document.createElement('span');
+    wrap.className = 'ms41-garland-wrap' + (kind === 'brand' ? ' ms41-brand-wrap' : '');
+
+    const back = svgNode('ms41-garland-back');
+    const copy = document.createElement('span');
+    copy.className = 'ms41-garland-copy';
+
+    while (el.firstChild) copy.appendChild(el.firstChild);
+
+    const front = svgNode('ms41-garland-front');
+    wrap.append(back, copy, front);
+    el.appendChild(wrap);
+    el.dataset.ms41Garland = '1';
+
+    const item = { el, wrap, copy, back, front };
+    resizeItems.set(el, item);
+    copyItems.set(copy, item);
+    drawGarland(item);
+    if (resizeObserver) resizeObserver.observe(copy);
+  }
+
+  function unwrapAll() {
+    document.querySelectorAll('[data-ms41-garland="1"]').forEach(el => {
+      const wrap = el.firstElementChild;
+      if (!wrap || !wrap.classList.contains('ms41-garland-wrap')) {
+        delete el.dataset.ms41Garland;
+        return;
+      }
+      const item = resizeItems.get(el);
+      if (item && resizeObserver) resizeObserver.unobserve(item.copy);
+      if (item) copyItems.delete(item.copy);
+      const copy = wrap.querySelector('.ms41-garland-copy');
+      if (copy) {
+        while (copy.firstChild) el.insertBefore(copy.firstChild, wrap);
+      }
+      wrap.remove();
+      delete el.dataset.ms41Garland;
+      resizeItems.delete(el);
+    });
+  }
+
+  function cleanText(el) {
+    return (el?.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function routeParts() {
+    return location.hash.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
+  }
+
+  function isGenericHeading(text) {
+    return /^(матеріали|тест|домашнє завдання|спроби учня|що хочете створити\??|час на тест|завдання тесту(?:\s*\(\d+\))?|нова вправа|вправи|моя бібліотека уроків|мої тести|бібліотека тестів|уроки)$/i.test(text);
+  }
+
+  function decorateLogo() {
+    document.querySelectorAll('.side .brand, .auth-card .logo').forEach(el => {
+      wrapElement(el, 'brand');
+    });
+  }
+
+  function decorateLessonRows(main, isStudent) {
+    main.querySelectorAll('.row').forEach(row => {
+      const link = row.querySelector('a[href^="#/t/lessons/"]');
+      if (!link) return;
+
+      const parts = link.getAttribute('href').split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
+      const isStudentLessonLink = parts.length === 3 && parts[0] === 't' && parts[1] === 'lessons';
+      const isStaffLessonLink = parts.length === 4 && parts[0] === 't' && parts[1] === 'lessons';
+
+      if (!(isStudent ? isStudentLessonLink : isStaffLessonLink)) return;
+
+      const title = row.querySelector('b');
+      if (title && !title.closest('.end')) wrapElement(title, 'title');
+    });
+  }
+
+  function decorateLessonPage(main, isStudent) {
+    const parts = routeParts();
+    const isStudentPage = isStudent &&
+      parts.length === 3 && parts[0] === 't' && parts[1] === 'lessons';
+    const isStaffPage = !isStudent &&
+      parts.length === 4 && parts[0] === 't' && parts[1] === 'lessons';
+
+    if (!isStudentPage && !isStaffPage) return;
+
+    const headings = [...main.querySelectorAll('.card h2')];
+
+    if (isStudentPage) {
+      const lessonTitle = headings.find(h => {
+        const text = cleanText(h);
+        return text && !/^тест$/i.test(text) && !isGenericHeading(text);
+      });
+      if (lessonTitle) wrapElement(lessonTitle, 'title');
+
+      if (main.querySelector('form[data-form="attempt"]')) {
+        const testTitle = headings.find(h => /^тест$/i.test(cleanText(h)));
+        if (testTitle) wrapElement(testTitle, 'title');
+      }
+      return;
+    }
+
+    const testTitle = headings.find(h => /^завдання тесту\b/i.test(cleanText(h)));
+    if (testTitle) wrapElement(testTitle, 'title');
+
+    if (main.querySelector('form[data-form="editlesson"]')) {
+      const lessonHeading = headings.find(h => /^урок(?:\s|№|$)/i.test(cleanText(h)));
+      if (lessonHeading) wrapElement(lessonHeading, 'title');
+    }
+  }
 
   function decorate() {
-    if (!document.documentElement.classList.contains('ms40')) return;
-    document.querySelectorAll('.side .brand, .logo').forEach(dress);
+    const winterOn = document.documentElement.classList.contains('ms40');
+    if (!winterOn) {
+      unwrapAll();
+      return;
+    }
+
+    decorateLogo();
+
     const main = document.querySelector('.main');
     if (!main) return;
-    const student = typeof S !== 'undefined' && S.profile && S.profile.role === 'student';
 
-    // 1) рядки списків: назва уроку або тесту
-    main.querySelectorAll('.row').forEach(row => {
-      if (row.querySelector('[data-ms41]')) return;
-      const a = [...row.querySelectorAll('a[href^="#/t/"]')].find(x => {
-        const h = x.getAttribute('href');
-        return RE_STAFF_LESSON.test(h) || RE_LIB.test(h) || (student && RE_ONE_ID_LESSON.test(h));
-      });
-      if (!a) return;
-      const b = row.querySelector('b');
-      if (b && !b.closest('.end')) mark(b, false);
-    });
-
-    // 2) заголовок сторінки уроку або тесту
-    const h = location.hash;
-    const onPage = RE_STAFF_LESSON.test(h) || RE_LIB.test(h) || (student && RE_ONE_ID_LESSON.test(h));
-    if (onPage) {
-      const title = [...main.querySelectorAll('h2')].find(x =>
-        !x.closest('.notice') && !x.dataset.ms41 && !GENERIC.test(x.textContent.trim()));
-      if (title) mark(title, true);
-    }
+    const isStudent = !!(window.S && S.profile && S.profile.role === 'student');
+    decorateLessonRows(main, isStudent);
+    decorateLessonPage(main, isStudent);
   }
 
-  let timer = 0;
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(decorate, 60); };
-  document.addEventListener('ms:rendered', schedule);
-  window.addEventListener('hashchange', schedule);
-  // тема може бути ввімкнена пізніше (кнопка ❄️), тому перевіряємо ще й після кліку
-  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#ms40-btn')) setTimeout(decorate, 100); });
-  setTimeout(decorate, 1200);
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(decorate, 90);
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(entries => {
+      entries.forEach(entry => {
+        const item = copyItems.get(entry.target);
+        if (item && item.wrap.isConnected) drawGarland(item);
+      });
+    });
+  }
+
+  function startObservers() {
+    const app = document.getElementById('app') || document.body;
+    if (app && typeof MutationObserver !== 'undefined') {
+      appObserver = new MutationObserver(schedule);
+      appObserver.observe(app, { childList: true, subtree: true });
+
+      themeObserver = new MutationObserver(schedule);
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class']
+      });
+    }
+
+    window.addEventListener('hashchange', schedule);
+    window.addEventListener('resize', schedule);
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(schedule).catch(() => {});
+    }
+
+    schedule();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startObservers, { once: true });
+  } else {
+    startObservers();
+  }
 })();
