@@ -6,53 +6,89 @@
   if (window.__ms41) return;
   window.__ms41 = true;
 
-  /* ---------- плитка гірлянди: дріт, що провисає, і 4 лампочки різних кольорів ---------- */
-  const bulbs = [[9, 4.6, '#ff4d5e'], [27, 7.6, '#ffd23f'], [45, 7.6, '#3ddc84'], [63, 4.6, '#4aa8ff']];
-  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='72' height='16' viewBox='0 0 72 16'>"
-    + "<path d='M0 2 Q36 14 72 2' fill='none' stroke='#2d6a4f' stroke-width='1.2'/>"
-    + bulbs.map(([x, y, c]) =>
-        `<circle cx='${x}' cy='${y + 3.4}' r='4.8' fill='${c}' opacity='.25'/>`
-      + `<rect x='${x - 1}' y='${y - 0.4}' width='2' height='1.8' rx='.5' fill='#2d6a4f'/>`
-      + `<ellipse cx='${x}' cy='${y + 3.3}' rx='2.2' ry='2.8' fill='${c}'/>`
-      + `<ellipse cx='${x - 0.7}' cy='${y + 2.4}' rx='.7' ry='1' fill='#fff' opacity='.7'/>`).join('')
-    + '</svg>';
-  const TILE = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  const COL = ['#ff4d5e', '#ffd23f', '#3ddc84', '#4aa8ff'];
+  const NS = 'http://www.w3.org/2000/svg';
 
   const css = document.createElement('style');
   css.id = 'ms41-style';
   css.textContent = `
-  @keyframes ms41-tw{0%,100%{opacity:1}50%{opacity:.55}}
-  /* кольори зелених і бурштинових плашок не повинні ставати синіми */
+  @keyframes ms41-tw{0%,100%{opacity:1}50%{opacity:.45}}
   html.ms40 .pill.green{color:#208a58}
   html.ms40 .pill.amber{color:#a8780c}
-
-  /* спільне для всіх гірлянд */
-  html.ms40 .brand::before,html.ms40 .brand::after,html.ms40 .logo::before,html.ms40 .logo::after,
-  html.ms40 .ms41-t::before,html.ms40 .ms41-t::after,html.ms40 .ms41-h::before,html.ms40 .ms41-h::after{
-    content:'';position:absolute;left:0;right:0;height:16px;margin:0;font-size:0;pointer-events:none;
-    background:${TILE} repeat-x 0 0/72px 16px;animation:ms41-tw 2.4s ease-in-out infinite}
-  html.ms40 .brand::before,html.ms40 .logo::before,html.ms40 .ms41-t::before,html.ms40 .ms41-h::before{top:0}
-  html.ms40 .brand::after,html.ms40 .logo::after,html.ms40 .ms41-t::after,html.ms40 .ms41-h::after{
-    bottom:0;background-position:36px 0;animation-delay:-1.2s}
-
-  /* логотип */
+  html:not(.ms40) .ms41-w{display:none}
+  .ms41-w{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:2}
+  .ms41-w svg{position:absolute;left:0;top:0;overflow:visible}
+  html.ms40 .ms41-t,html.ms40 .ms41-h,html.ms40 .brand,html.ms40 .logo{isolation:isolate}
+  .ms41-w .g0{animation:ms41-tw 2.2s ease-in-out infinite}
+  .ms41-w .g1{animation:ms41-tw 2.2s ease-in-out -.55s infinite}
+  .ms41-w .g2{animation:ms41-tw 2.2s ease-in-out -1.1s infinite}
+  .ms41-w .g3{animation:ms41-tw 2.2s ease-in-out -1.65s infinite}
+  html.ms40 .brand::after,html.ms40 .logo::after{content:none!important}
   html.ms40 .brand,html.ms40 .logo{position:relative}
-  html.ms40 .side .brand{padding:18px 10px 20px}
-  html.ms40 .logo{padding:18px 6px}
-
-  /* заголовки сторінок уроку й тесту */
-  html.ms40 .ms41-h{position:relative;padding:18px 0}
-
-  /* назви уроків і тестів у списках: компактніша гірлянда */
-  html.ms40 .ms41-t{position:relative;display:inline-block;padding:13px 4px 13px 2px}
-  html.ms40 .ms41-t::before,html.ms40 .ms41-t::after{height:12px;background-size:54px 12px}
-
-  @media (prefers-reduced-motion:reduce){
-    html.ms40 .brand::before,html.ms40 .brand::after,html.ms40 .logo::before,html.ms40 .logo::after,
-    html.ms40 .ms41-t::before,html.ms40 .ms41-t::after,html.ms40 .ms41-h::before,html.ms40 .ms41-h::after{animation:none}}
-  @media print{html.ms40 .ms41-t::before,html.ms40 .ms41-t::after,html.ms40 .ms41-h::before,html.ms40 .ms41-h::after,
-    html.ms40 .brand::before,html.ms40 .brand::after{display:none}}`;
+  html.ms40 .side .brand{padding:12px 16px;margin:10px 10px 8px}
+  html.ms40 .logo{padding:12px 16px}
+  html.ms40 .ms41-h{position:relative;display:inline-block;padding:9px 14px}
+  html.ms40 .ms41-t{position:relative;display:inline-block;padding:7px 12px}
+  @media (prefers-reduced-motion:reduce){.ms41-w .g0,.ms41-w .g1,.ms41-w .g2,.ms41-w .g3{animation:none}}
+  @media print{.ms41-w{display:none}}`;
   document.head.appendChild(css);
+
+  const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+
+  function layer(box, cls, W, H, z) {
+    let l = box.querySelector('.' + cls);
+    if (!l) { l = document.createElementNS(NS, 'svg'); l.setAttribute('class', cls); box.appendChild(l); }
+    l.style.zIndex = z; l.setAttribute('width', W); l.setAttribute('height', H);
+    l.textContent = '';
+    return l;
+  }
+
+  /* спіральна гірлянда: дріт обвиває текст, як по гвинту — то перед літерами, то за ними */
+  function wrap(target) {
+    let box = target.querySelector(':scope > .ms41-w');
+    if (!box) { box = document.createElement('span'); box.className = 'ms41-w'; target.appendChild(box); }
+    const W = target.offsetWidth, H = target.offsetHeight;
+    if (!W || !H) return;
+    if (box.dataset.sz === W + 'x' + H) return;
+    box.dataset.sz = W + 'x' + H;
+    const back = layer(box, 'ms41-back', W, H, -1), front = layer(box, 'ms41-front', W, H, 2);
+    const P = 38, B = 0, A = H / 2 - 1, cy = H / 2, x0 = -4, x1 = W + 4;
+    const T = 2 * Math.PI * (x1 - x0) / P;
+    const X = t => x0 + P * t / (2 * Math.PI);   // петлі, що йдуть вздовж тексту
+    const Y = t => cy + A * Math.sin(t);
+    const isF = t => Math.cos(t) > 0;                                   // спереду / ззаду
+    let runs = [], cur = null;
+    for (let t = 0; t <= T; t += 0.08) {
+      const f = isF(t), px = X(t), py = Y(t);
+      if (!cur || cur.f !== f) {
+        const prev = cur; cur = { f: f, d: '' };
+        if (prev) cur.d = prev.last;
+        runs.push(cur);
+      }
+      const pt = (cur.d ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1);
+      cur.d += pt; cur.last = 'M' + px.toFixed(1) + ' ' + py.toFixed(1);
+    }
+    runs.forEach(r => {
+      (r.f ? front : back).appendChild(el('path', { d: r.d, fill: 'none', 'stroke-linecap': 'round',
+        stroke: r.f ? '#2f6b52' : '#7fa896', 'stroke-width': r.f ? 1 : .9 }));
+    });
+    // лампочки по дроту, висять донизу; ззаду тьмяніші
+    let k = 0;
+    for (let t = -Math.PI / 2; t <= T; t += Math.PI, k++) {
+      const px = X(t), py = Y(t);
+      if (px < x0 || px > x1) continue;
+      const c = COL[k % 4], fr = isF(t);
+      const b = el('g', { class: 'g' + (k % 4), transform: `translate(${px.toFixed(1)},${py.toFixed(1)}) rotate(${Math.sin(t) > 0 ? 0 : 180}) scale(.85)` });
+      b.appendChild(el('circle', { cx: 0, cy: 5, r: 6.5, fill: c, opacity: .3 }));
+      b.appendChild(el('rect', { x: -1.5, y: -1, width: 3, height: 3, rx: .8, fill: '#3f7a5e' }));
+      b.appendChild(el('ellipse', { cx: 0, cy: 5, rx: 2.8, ry: 3.6, fill: c }));
+      b.appendChild(el('ellipse', { cx: -.9, cy: 4, rx: .8, ry: 1.2, fill: '#fff', opacity: .75 }));
+      front.appendChild(b);
+    }
+  }
+
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(es => es.forEach(e => wrap(e.target))) : null;
+  function dress(target) { wrap(target); if (ro && !target.dataset.ms41ro) { target.dataset.ms41ro = '1'; ro.observe(target); } }
 
   /* ---------- які елементи вважати назвою уроку або тесту ---------- */
   const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -61,14 +97,16 @@
   const RE_LIB = new RegExp('#/t/library/' + ID + '$', 'i');                       // бібліотека тестів
   const GENERIC = /^(матеріали|тест|домашнє завдання|спроби учня|що хочете створити\??|час на тест|завдання тесту|нова вправа|вправи|моя бібліотека уроків|мої тести|бібліотека тестів)/i;
 
-  const mark = (el, block) => {
-    if (!el || el.dataset.ms41) return;
-    el.dataset.ms41 = '1';
-    el.classList.add(block ? 'ms41-h' : 'ms41-t');
+  const mark = (e, block) => {
+    if (!e || e.dataset.ms41) return;
+    e.dataset.ms41 = '1';
+    e.classList.add(block ? 'ms41-h' : 'ms41-t');
+    dress(e);
   };
 
   function decorate() {
     if (!document.documentElement.classList.contains('ms40')) return;
+    document.querySelectorAll('.side .brand, .logo').forEach(dress);
     const main = document.querySelector('.main');
     if (!main) return;
     const student = typeof S !== 'undefined' && S.profile && S.profile.role === 'student';
