@@ -235,10 +235,12 @@
   .ms42-img img{max-width:100%;max-height:260px;border:1px solid #cdd8ea;border-radius:8px;background:#fff}
   .ms42-note{font-size:13px;color:#a8780c;margin:4px 0}
   .ms42-err{font-size:13px;color:#c0392b;margin:4px 0}
+  .ms42-drop{border:2px dashed #b8c8e4;border-radius:12px;padding:14px;text-align:center;color:#5b6b86;margin:8px 0;transition:.15s}
+  .ms42-drop.on,.ms42-q.on{border-color:#3f72c8;background:#eef4fd}
   .ms42-bar{position:sticky;bottom:-18px;background:#fff;padding:10px 0 2px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}`;
   document.head.appendChild(css);
 
-  const AI_PROMPT = "Ти допомагаєш перенести тест з PDF на сайт. Прочитай доданий PDF і поверни ТІЛЬКИ один JSON (у блоці ```json), без пояснень до і після.\n\nФОРМАТ\n{\n  \"title\": \"назва тесту\",\n  \"time_limit_minutes\": 150,\n  \"questions\": [ { ... }, { ... } ]\n}\n\"time_limit_minutes\" — лише якщо час вказано в документі, інакше прибери поле.\n\nКОЖНЕ ЗАВДАННЯ — об'єкт:\n{\n  \"number\": 1,                // номер завдання, як надруковано в документі\n  \"page\": 4,                  // номер сторінки в PDF-ФАЙЛІ (перша сторінка файлу = 1), а не надрукований номер\n  \"type\": \"single\",           // single | multiple | truefalse | matching | short | long\n  \"prompt\": \"текст завдання\",\n  \"options\": [...],           // див. нижче, залежить від типу\n  \"correct\": ...,             // див. нижче\n  \"points\": 1,\n  \"figure\": false,            // true, якщо до завдання належить креслення, графік, діаграма, схема, малюнок\n  \"explanation\": \"коротке пояснення розв'язання (1–3 речення)\",\n  \"needs_check\": false        // true, якщо правильну відповідь ти визначив сам, а не взяв із ключа документа\n}\n\nТИПИ\n1) single — один правильний варіант (завдання з варіантами А–Д).\n   \"options\": [\"текст А\",\"текст Б\",\"текст В\",\"текст Г\",\"текст Д\"]  — БЕЗ літер А/Б/В на початку, у тому ж порядку, що в документі.\n   \"correct\": \"В\"  — літера правильного варіанта.\n2) multiple — кілька правильних варіантів. \"options\" як вище, \"correct\": [\"А\",\"В\"].\n3) truefalse — \"correct\": true або false, \"options\" не потрібні.\n4) matching — завдання «установіть відповідність» (рядки 1–3 і варіанти А–Д).\n   \"options\": { \"left\": [\"текст рядка 1\",\"текст рядка 2\",\"текст рядка 3\"], \"right\": [\"текст А\",\"текст Б\",\"текст В\",\"текст Г\",\"текст Д\"] }\n   \"correct\": [\"В\",\"Б\",\"Д\"]  — для кожного рядка left по порядку літера з right. Якщо відповідності немає — null.\n5) short — відповідь числом або словом (завдання «Відповідь: ____»).\n   \"correct\": [\"3.5\"]  — рядки; число запиши десятковим дробом.\n6) long — розгорнута відповідь, перевіряє викладач: \"correct\" не потрібне.\n\nФОРМУЛИ\nУсі формули, дроби, корені, степені, індекси, інтеграли, логарифми запиши у LaTeX між одинарними доларами: $\\frac{x+3}{3-x}$, $\\sqrt{12-2x}$, $x^2$, $\\log_5 (4x-7)$, $\\int_0^1 \\frac13\\,dx$, $\\angle B = 140^\\circ$.\nУ JSON кожен зворотний слеш треба подвоїти: \\\\frac, \\\\sqrt, \\\\log, \\\\int, \\\\angle, \\\\circ.\nЗвичайний текст (слова, одиниці виміру) залишай поза доларами. Варіанти відповіді, що складаються лише з формули, теж записуй як $...$.\n\nЗОБРАЖЕННЯ\nНе вставляй у JSON картинки й не описуй їх словами замість умови. Якщо без малюнка завдання не розв'язати, постав \"figure\": true і вкажи правильний \"page\" — сайт сам знайде малюнок на цій сторінці й додасть його до завдання. Якщо варіанти відповіді — це самі малюнки, а не текст, постав \"figure\": true і в \"options\" напиши \"див. малюнок А\", \"див. малюнок Б\" і т. д.\nНе додавай \"figure\": true для таблиць зі варіантами відповіді (А Б В Г Д) і для бланка відповідей — це не малюнки.\n\nПРАВИЛЬНІ ВІДПОВІДІ\nЯкщо в документі є ключ — використай його. Якщо ключа немає, розв'яжи кожне завдання сам, ретельно, і постав \"needs_check\": true. Не вигадуй відповідь навмання: якщо не впевнений, постав \"needs_check\": true і напиши в \"explanation\", що саме викликає сумнів.\n\nЗАГАЛЬНІ ПРАВИЛА\n— Збережи всі завдання підряд, нічого не пропускай і не змінюй умови.\n— Розділи «Довідкові матеріали», інструкції та бланки відповідей пропусти.\n— Якщо документ завеликий і відповідь не вміщається, поверни першу частину (повний валідний JSON) і напиши в кінці в окремому рядку, з якого номера продовжити; наступну частину надішлю окремо.\n— Перед відповіддю перевір, що JSON валідний: лапки, коми, подвоєні зворотні слеші.";
+  const AI_PROMPT = "Ти допомагаєш перенести тест з PDF на сайт. Прочитай доданий PDF і поверни результат ОДНИМ ФАЙЛОМ test.json, який я зможу завантажити (створи файл, а не пиши JSON у повідомленні). У повідомленні не став нічого, крім короткого посилання на файл. Лише якщо створити файл неможливо — тоді надішли JSON одним блоком ```json.\n\nФОРМАТ\n{\n  \"title\": \"назва тесту\",\n  \"time_limit_minutes\": 150,\n  \"questions\": [ { ... }, { ... } ]\n}\n\"time_limit_minutes\" — лише якщо час вказано в документі, інакше прибери поле.\n\nКОЖНЕ ЗАВДАННЯ — об'єкт:\n{\n  \"number\": 1,                // номер завдання, як надруковано в документі\n  \"page\": 4,                  // номер сторінки в PDF-ФАЙЛІ (перша сторінка файлу = 1), а не надрукований номер\n  \"type\": \"single\",           // single | multiple | truefalse | matching | short | long\n  \"prompt\": \"текст завдання\",\n  \"options\": [...],           // див. нижче, залежить від типу\n  \"correct\": ...,             // див. нижче\n  \"points\": 1,\n  \"figure\": false,            // true, якщо до завдання належить креслення, графік, діаграма, схема, малюнок\n  \"explanation\": \"коротке пояснення розв'язання (1–3 речення)\",\n  \"needs_check\": false        // true, якщо правильну відповідь ти визначив сам, а не взяв із ключа документа\n}\n\nТИПИ\n1) single — один правильний варіант (завдання з варіантами А–Д).\n   \"options\": [\"текст А\",\"текст Б\",\"текст В\",\"текст Г\",\"текст Д\"]  — БЕЗ літер А/Б/В на початку, у тому ж порядку, що в документі.\n   \"correct\": \"В\"  — літера правильного варіанта.\n2) multiple — кілька правильних варіантів. \"options\" як вище, \"correct\": [\"А\",\"В\"].\n3) truefalse — \"correct\": true або false, \"options\" не потрібні.\n4) matching — завдання «установіть відповідність» (рядки 1–3 і варіанти А–Д).\n   \"options\": { \"left\": [\"текст рядка 1\",\"текст рядка 2\",\"текст рядка 3\"], \"right\": [\"текст А\",\"текст Б\",\"текст В\",\"текст Г\",\"текст Д\"] }\n   \"correct\": [\"В\",\"Б\",\"Д\"]  — для кожного рядка left по порядку літера з right. Якщо відповідності немає — null.\n5) short — відповідь числом або словом (завдання «Відповідь: ____»).\n   \"correct\": [\"3.5\"]  — рядки; число запиши десятковим дробом.\n6) long — розгорнута відповідь, перевіряє викладач: \"correct\" не потрібне.\n\nФОРМУЛИ\nУсі формули, дроби, корені, степені, індекси, інтеграли, логарифми запиши у LaTeX між одинарними доларами: $\\frac{x+3}{3-x}$, $\\sqrt{12-2x}$, $x^2$, $\\log_5 (4x-7)$, $\\int_0^1 \\frac13\\,dx$, $\\angle B = 140^\\circ$.\nУ JSON кожен зворотний слеш треба подвоїти: \\\\frac, \\\\sqrt, \\\\log, \\\\int, \\\\angle, \\\\circ.\nЗвичайний текст (слова, одиниці виміру) залишай поза доларами. Варіанти відповіді, що складаються лише з формули, теж записуй як $...$.\n\nЗОБРАЖЕННЯ\nНе вставляй у JSON картинки й не описуй їх словами замість умови. Якщо без малюнка завдання не розв'язати, постав \"figure\": true і вкажи правильний \"page\" — сайт сам знайде малюнок на цій сторінці й додасть його до завдання. Якщо варіанти відповіді — це самі малюнки, а не текст, постав \"figure\": true і в \"options\" напиши \"див. малюнок А\", \"див. малюнок Б\" і т. д.\nНе додавай \"figure\": true для таблиць зі варіантами відповіді (А Б В Г Д) і для бланка відповідей — це не малюнки.\n\nПРАВИЛЬНІ ВІДПОВІДІ\nЯкщо в документі є ключ — використай його. Якщо ключа немає, розв'яжи кожне завдання сам, ретельно, і постав \"needs_check\": true. Не вигадуй відповідь навмання: якщо не впевнений, постав \"needs_check\": true і напиши в \"explanation\", що саме викликає сумнів.\n\nЗАГАЛЬНІ ПРАВИЛА\n— Збережи всі завдання підряд, нічого не пропускай і не змінюй умови.\n— Розділи «Довідкові матеріали», інструкції та бланки відповідей пропусти.\n— Якщо документ завеликий і відповідь не вміщається, поверни першу частину (повний валідний JSON) і напиши в кінці в окремому рядку, з якого номера продовжити; наступну частину надішлю окремо.\n— Перед відповіддю перевір, що JSON валідний: лапки, коми, подвоєні зворотні слеші.";
 
   let st = null;   // { lid, sid, pdf, items:[{q,errors,warns,img,use,imgUse}] }
   const closeModal = () => { const o = document.getElementById('ms42-ov'); if (o) o.remove(); st = null; };
@@ -253,6 +255,7 @@
       + `<details style="margin:8px 0"><summary style="cursor:pointer"><b>📝 Промт для ШІ</b> <span class="muted small">(скопіюйте й надішліть ШІ разом із PDF)</span></summary>`
       + `<div class="flex" style="margin:8px 0"><button type="button" class="btn small" data-act="ms42copy">📋 Скопіювати промт</button></div>`
       + `<textarea readonly id="ms42-prompt" style="min-height:200px">${escHtml(AI_PROMPT)}</textarea></details>`
+      + `<div class="ms42-drop" id="ms42-drop">⬇️ Перетягніть сюди PDF і JSON (можна обидва файли разом)</div>`
       + `<div class="flex" style="gap:10px;flex-wrap:wrap;margin:8px 0"><label class="btn secondary small" style="cursor:pointer">📄 PDF із тестом<input type="file" id="ms42-pdf" accept="application/pdf,.pdf" hidden></label>`
       + `<label class="btn secondary small" style="cursor:pointer">📋 Файл JSON<input type="file" id="ms42-jsonf" accept=".json,.txt,application/json,text/plain" hidden></label><span class="muted small" id="ms42-fn"></span></div>`
       + `<textarea id="ms42-json" placeholder="Вставте сюди JSON від ШІ…"></textarea>`
@@ -260,13 +263,26 @@
       + `<div id="ms42-res"></div></div>`;
     o.addEventListener('click', e => { if (e.target === o) closeModal(); });
     document.body.appendChild(o);
-    o.querySelector('#ms42-pdf').addEventListener('change', async e => {
-      const f = e.target.files[0]; if (!f) return;
-      o.querySelector('#ms42-fn').textContent = 'PDF: ' + f.name; st.pdf = null; st.pdfFile = f;
-    });
-    o.querySelector('#ms42-jsonf').addEventListener('change', async e => {
-      const f = e.target.files[0]; if (!f) return;
-      o.querySelector('#ms42-json').value = await readFile(f, 'text');
+    const setPdf = f => { o.querySelector('#ms42-fn').textContent = 'PDF: ' + f.name; st.pdf = null; st.pdfFile = f; };
+    const setJson = async f => { o.querySelector('#ms42-json').value = await readFile(f, 'text'); };
+    const take = async files => {
+      let any = false;
+      for (const f of files) {
+        if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { setPdf(f); any = true; }
+        else if (/\.(json|txt)$/i.test(f.name) || /json|text/.test(f.type)) { await setJson(f); any = true; }
+      }
+      if (!any && files.length) say('Підходять лише файли PDF та JSON/TXT.', true);
+    };
+    o.querySelector('#ms42-pdf').addEventListener('change', e => { if (e.target.files[0]) setPdf(e.target.files[0]); });
+    o.querySelector('#ms42-jsonf').addEventListener('change', e => { if (e.target.files[0]) setJson(e.target.files[0]); });
+    const zone = o.querySelector('#ms42-drop'), hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+    // перетягування працює по всьому вікну (і не дає браузеру відкрити файл замість сайту)
+    o.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); if (!e.target.closest('.ms42-q')) zone.classList.add('on'); });
+    o.addEventListener('dragleave', e => { if (e.target === o || e.target === zone) zone.classList.remove('on'); });
+    o.addEventListener('drop', e => {
+      if (!hasFiles(e)) return; e.preventDefault(); zone.classList.remove('on');
+      if (e.target.closest('.ms42-q')) return;            // скидання на картку завдання обробляється окремо
+      take([...e.dataTransfer.files]);
     });
   };
   A.ms42close = async function () { closeModal(); };
@@ -348,6 +364,15 @@
     if (typeof window.renderMathInElement === 'function') {
       try { window.renderMathInElement(box, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); } catch (e) { /* ignore */ }
     }
+    box.querySelectorAll('.ms42-q').forEach(card => {
+      card.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); card.classList.add('on'); } });
+      card.addEventListener('dragleave', () => card.classList.remove('on'));
+      card.addEventListener('drop', e => {
+        e.preventDefault(); e.stopPropagation(); card.classList.remove('on');
+        const f = [...e.dataTransfer.files].find(x => /^image\//.test(x.type)); if (!f) { say('Сюди можна скинути лише зображення.', true); return; }
+        st.items[+card.dataset.i].img = { ok: true, blob: f, url: URL.createObjectURL(f), manual: true }; renderPreview();
+      });
+    });
     box.querySelectorAll('[data-ms42use]').forEach(c => c.addEventListener('change', () => { st.items[+c.dataset.ms42use].use = c.checked; renderPreview(); }));
     box.querySelectorAll('[data-ms42img]').forEach(c => c.addEventListener('change', () => {
       const f = c.files[0]; if (!f) return; const it = st.items[+c.dataset.ms42img];
