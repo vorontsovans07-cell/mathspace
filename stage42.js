@@ -1,4 +1,4 @@
-/* MathSpace Stage 42 (v2: точніше вирізання малюнків) — імпорт тесту з PDF + JSON (JSON готує ШІ за промтом):
+/* MathSpace Stage 42 (v3: точніше вирізання малюнків) — імпорт тесту з PDF + JSON (JSON готує ШІ за промтом):
    · кнопка «🤖 Імпорт тесту з PDF/JSON» поруч із «Додати тест із бібліотеки» на сторінці уроку (для вчителя);
    · JSON вставляється текстом або файлом; PDF необов'язковий — потрібен лише для автоматичних малюнків;
    · малюнки до завдань сайт знаходить і вирізає зі сторінок PDF сам (pdf.js, у браузері), їх можна замінити або прибрати;
@@ -151,7 +151,7 @@
       let changed = true, guard = 0;
       while (changed && guard++ < 40) {
         changed = false;
-        comps.forEach((c, i) => { if (!taken.has(i) && near(box, c, 30)) { taken.add(i); grow(c); changed = true; } });
+        comps.forEach((c, i) => { if (!taken.has(i) && near(box, c, 60)) { taken.add(i); grow(c); changed = true; } });
         info.forEach((f, k) => {
           if (used.has(k) || f.hard) return;
           const r = f.bx;
