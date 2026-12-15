@@ -1,4 +1,4 @@
-/* MathSpace Stage 42 (v1) — імпорт тесту з PDF + JSON (JSON готує ШІ за промтом):
+/* MathSpace Stage 42 (v2: точніше вирізання малюнків) — імпорт тесту з PDF + JSON (JSON готує ШІ за промтом):
    · кнопка «🤖 Імпорт тесту з PDF/JSON» поруч із «Додати тест із бібліотеки» на сторінці уроку (для вчителя);
    · JSON вставляється текстом або файлом; PDF необов'язковий — потрібен лише для автоматичних малюнків;
    · малюнки до завдань сайт знаходить і вирізає зі сторінок PDF сам (pdf.js, у браузері), їх можна замінити або прибрати;
@@ -50,17 +50,32 @@
       const r = { cv, ctx, items, W: cv.width, H: cv.height };
       cache.set(key, r); return r;
     }
-    const isGridHead = s => /^[АБВГДABCDE]{4,5}$/.test(s.replace(/\s+/g, ''));
-
-    function band(pg, n) {
-      // pdf.js часто віддає «2», «.» і « » окремими шматками — склеюємо шматки одного рядка
-      const left = pg.W * 0.2, lines = [], marks = [];
-      pg.items.filter(it => it.x < left).sort((a, b) => a.y - b.y || a.x - b.x).forEach(it => {
+    const CYR1 = s => /^[АБВГД]$/.test(String(s).trim());
+    const isGridHead = s => { const t = String(s).replace(/\s+/g, ''); return t.length >= 4 && /^[АБВГД]+$/.test(t); };
+    // рядки тексту (однакова y) → горизонтальні групи (розрив > 30 px ділить рядок)
+    function lineGroups(items) {
+      const lines = [];
+      items.slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(it => {
         const L = lines.find(l => Math.abs(l.y - it.y) < 4);
         if (L) L.parts.push(it); else lines.push({ y: it.y, parts: [it] });
       });
+      const groups = [];
       lines.forEach(l => {
-        const s = l.parts.sort((a, b) => a.x - b.x).map(p => p.s).join('');
+        const ps = l.parts.sort((a, b) => a.x - b.x); let cur = [ps[0]];
+        for (let k = 1; k < ps.length; k++) {
+          const p = ps[k], q = cur[cur.length - 1];
+          if (p.x - (q.x + q.w) > 30) { groups.push(cur); cur = [p]; } else cur.push(p);
+        }
+        groups.push(cur);
+      });
+      return { lines, groups };
+    }
+
+    function band(pg, n) {
+      // pdf.js часто віддає «2», «.» і « » окремими шматками — склеюємо шматки одного рядка
+      const left = pg.W * 0.2, marks = [];
+      lineGroups(pg.items.filter(it => it.x < left)).lines.forEach(l => {
+        const s = l.parts.slice().sort((a, b) => a.x - b.x).map(p => p.s).join('');
         const m = /^\s*(\d{1,2})\.(?!\d)/.exec(s);
         if (m) marks.push({ n: +m[1], y: l.y });
       });
@@ -68,19 +83,22 @@
       if (!me) return null;
       const next = marks.filter(m => m.y > me.y + 5).sort((a, b) => a.y - b.y)[0];
       const foot = pg.items.filter(i => i.y > pg.H * 0.94).map(i => i.y).sort((a, b) => a - b)[0] || pg.H * 0.95;
-      return { y0: Math.max(0, me.y - 4), y1: next ? next.y - 4 : foot - 6 };
+      let y1 = next ? next.y - 4 : foot - 6;
+      // поле «Відповідь: □□□» — не частина малюнка
+      pg.items.forEach(i => { if (/Відповідь/.test(i.s) && i.y > me.y + 5 && i.y < y1) y1 = i.y - 4; });
+      return { y0: Math.max(0, me.y - 4), y1 };
     }
     const ink = (d, o) => {
       const r = d[o], g = d[o + 1], b = d[o + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), lum = .3 * r + .59 * g + .11 * b;
-      return lum < 150 || (mx - mn) > 70;
+      return lum < 230 || (mx - mn) > 70;          // світло-сірі лінії сітки — так, водяний знак (~238) — ні
     };
-    function components(ctx, W, y0, y1, items) {
-      const top = Math.round(y0), h = Math.max(1, Math.round(y1 - y0));
-      const img = ctx.getImageData(0, top, W, h);
-      const t = document.createElement('canvas'); t.width = W; t.height = h;
-      const c2 = t.getContext('2d', { willReadFrequently: true }); c2.putImageData(img, 0, 0); c2.fillStyle = '#fff';
-      items.forEach(it => { if (it.y + it.h > y0 && it.y < y1) c2.fillRect(it.x - 1.5, it.y - top - 1, it.w + 3, it.h + 2); });
-      const d = c2.getImageData(0, 0, W, h).data;
+    function components(img, W, top, h, mask) {
+      const d = new Uint8ClampedArray(img.data);
+      mask.forEach(it => {                           // замальовуємо білим звичайний текст (умову, варіанти)
+        const x0 = Math.max(0, Math.floor(it.x - 2)), x1 = Math.min(W, Math.ceil(it.x + it.w + 2));
+        const y0 = Math.max(0, Math.floor(it.y - top - 2)), y1 = Math.min(h, Math.ceil(it.y - top + it.h + 2));
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const o = (y * W + x) * 4; d[o] = d[o + 1] = d[o + 2] = 255; }
+      });
       const gw = Math.ceil(W / CELL), gh = Math.ceil(h / CELL), grid = new Uint8Array(gw * gh);
       for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) if (ink(d, (y * W + x) * 4)) grid[((y / CELL) | 0) * gw + ((x / CELL) | 0)] = 1;
       const seen = new Uint8Array(gw * gh), comps = [];
@@ -90,7 +108,7 @@
         while (st.length) {
           const c = st.pop(), cx = c % gw, cy = (c / gw) | 0;
           a0 = Math.min(a0, cx); a1 = Math.max(a1, cx); b0 = Math.min(b0, cy); b1 = Math.max(b1, cy);
-          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
             const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
             const k = ny * gw + nx; if (grid[k] && !seen[k]) { seen[k] = 1; st.push(k); }
           }
@@ -101,28 +119,45 @@
     }
     const near = (a, b, gap) => !(a.x1 + gap < b.x0 || b.x1 + gap < a.x0 || a.y1 + gap < b.y0 || b.y1 + gap < a.y0);
     function findFigure(pg, bnd) {
-      const W = pg.W, heads = pg.items.filter(i => isGridHead(i.s));
-      let comps = components(pg.ctx, W, bnd.y0, bnd.y1, pg.items).filter(c => {
-        const w = c.x1 - c.x0, h = c.y1 - c.y0;
-        if (w > W * 0.55) return false;                      // таблиці варіантів, лінійки, колонтитули
-        if (h < 8 && w > 60) return false;                   // тонкі лінії
-        if (heads.some(hd => hd.y + hd.h <= c.y0 + 6 && c.y0 - (hd.y + hd.h) < 30 && hd.x < c.x1 && hd.x + hd.w > c.x0)) return false; // бланк відповідей
-        return (w >= 28 && h >= 28) || (w >= 14 && h >= 14);
+      const W = pg.W, items = pg.items.filter(i => i.y + i.h > bnd.y0 && i.y < bnd.y1);
+      const { lines, groups } = lineGroups(items);
+      // заголовки таблиць варіантів / бланків: рядок із ≥4 окремими літерами А–Д
+      const heads = new Set();
+      lines.forEach(l => { if (l.parts.filter(p => CYR1(p.s)).length >= 4) l.parts.forEach(p => { if (CYR1(p.s)) heads.add(p); }); });
+      items.forEach(p => { if (isGridHead(p.s)) heads.add(p); });
+      const longs = items.filter(i => i.s.trim().length > 10).map(i => i.x);
+      const colx = longs.length ? Math.min(...longs) : -999;   // лівий край тексту умови
+      const info = groups.map(g => {
+        const s = g.map(p => p.s).join('').trim();
+        const hard = Math.abs(g[0].x - colx) < 4 || (CYR1(g[0].s) && g.length > 1) || g.some(p => heads.has(p));
+        return { g, hard, prose: hard || s.length > 12,
+          bx: { x0: g[0].x, x1: Math.max(...g.map(p => p.x + p.w)), y0: Math.min(...g.map(p => p.y)), y1: Math.max(...g.map(p => p.y + p.h)) } };
+      });
+      const top = Math.max(0, Math.round(bnd.y0)), h = Math.max(1, Math.min(pg.H, Math.round(bnd.y1)) - top);
+      const img = pg.ctx.getImageData(0, top, W, h);
+      const mask = []; info.forEach(f => { if (f.prose) mask.push(...f.g); });
+      const hd = [...heads];
+      let comps = components(img, W, top, h, mask).filter(c => {
+        const w = c.x1 - c.x0, hh = c.y1 - c.y0;
+        if (w < 20 || hh < 20) return false;
+        if (w > W * 0.85) return false;                                       // лінійки, колонтитули
+        if (hd.some(p => p.x >= c.x0 - 5 && p.x <= c.x1 && p.y >= c.y0 - 40 && p.y <= c.y1)) return false; // таблиця варіантів, бланк
+        return true;
       });
       if (!comps.length) return null;
       comps.sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0));
-      const box = { x0: comps[0].x0, y0: comps[0].y0, x1: comps[0].x1, y1: comps[0].y1 }, taken = new Set([0]);
+      const box = { x0: comps[0].x0, y0: comps[0].y0, x1: comps[0].x1, y1: comps[0].y1 }, taken = new Set([0]), used = new Set();
       const grow = r => { box.x0 = Math.min(box.x0, r.x0); box.y0 = Math.min(box.y0, r.y0); box.x1 = Math.max(box.x1, r.x1); box.y1 = Math.max(box.y1, r.y1); };
       let changed = true, guard = 0;
-      while (changed && guard++ < 20) {
+      while (changed && guard++ < 40) {
         changed = false;
-        comps.forEach((c, i) => { if (!taken.has(i) && near(box, c, 26)) { taken.add(i); grow(c); changed = true; } });
-        pg.items.forEach(it => {
-          if (it.s.trim().length > 10 || isGridHead(it.s)) return;
-          const r = { x0: it.x, y0: it.y, x1: it.x + it.w, y1: it.y + it.h };
-          if (r.y1 < bnd.y0 || r.y0 > bnd.y1) return;
-          const inside = r.x0 >= box.x0 && r.x1 <= box.x1 && r.y0 >= box.y0 && r.y1 <= box.y1;
-          if (!inside && near(box, r, 14)) { grow(r); changed = true; }
+        comps.forEach((c, i) => { if (!taken.has(i) && near(box, c, 30)) { taken.add(i); grow(c); changed = true; } });
+        info.forEach((f, k) => {
+          if (used.has(k) || f.hard) return;
+          const r = f.bx;
+          if (f.prose && !(r.x0 >= box.x0 - 10 && r.x1 <= box.x1 + 10)) return;  // довгий напис — лише якщо під/над малюнком
+          if (r.x0 >= box.x0 && r.x1 <= box.x1 && r.y0 >= box.y0 && r.y1 <= box.y1) { used.add(k); return; }
+          if (near(box, r, 20)) { used.add(k); grow(r); changed = true; }
         });
       }
       return box;
