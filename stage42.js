@@ -53,8 +53,17 @@
     const isGridHead = s => /^[АБВГДABCDE]{4,5}$/.test(s.replace(/\s+/g, ''));
 
     function band(pg, n) {
-      const left = pg.W * 0.2, marks = [];
-      pg.items.forEach(it => { const m = /^\s*(\d{1,2})\.(\s|$)/.exec(it.s); if (m && it.x < left) marks.push({ n: +m[1], y: it.y }); });
+      // pdf.js часто віддає «2», «.» і « » окремими шматками — склеюємо шматки одного рядка
+      const left = pg.W * 0.2, lines = [], marks = [];
+      pg.items.filter(it => it.x < left).sort((a, b) => a.y - b.y || a.x - b.x).forEach(it => {
+        const L = lines.find(l => Math.abs(l.y - it.y) < 4);
+        if (L) L.parts.push(it); else lines.push({ y: it.y, parts: [it] });
+      });
+      lines.forEach(l => {
+        const s = l.parts.sort((a, b) => a.x - b.x).map(p => p.s).join('');
+        const m = /^\s*(\d{1,2})\.(?!\d)/.exec(s);
+        if (m) marks.push({ n: +m[1], y: l.y });
+      });
       const me = marks.find(m => m.n === n);
       if (!me) return null;
       const next = marks.filter(m => m.y > me.y + 5).sort((a, b) => a.y - b.y)[0];
